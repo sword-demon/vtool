@@ -125,7 +125,7 @@ security:
 	@if command -v gosec > /dev/null 2>&1; then \
 		gosec ./...; \
 	else \
-		echo "gosec not installed. Install with: go install github.com/securecodewarrior/gosec/v2/cmd/gosec@latest"; \
+		echo "gosec not installed. Install with: go install github.com/securego/gosec/v2/cmd/gosec@v2.22.1"; \
 	fi
 
 # 性能分析

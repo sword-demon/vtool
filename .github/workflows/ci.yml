@@ -10,6 +10,8 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: ${{ matrix.go-version == '1.23' && 'aliastypeparams' || '' }}
     strategy:
       matrix:
         go-version: ['1.23', '1.24']
@@ -37,6 +39,8 @@ jobs:
         run: go mod download
 
       - name: Run tests
+        env:
+          GOEXPERIMENT: ${{ matrix.go-version == '1.23' && 'aliastypeparams' || '' }}
         run: go test -v -race -coverprofile=coverage.out ./...
 
       - name: Upload coverage to Codecov
@@ -51,6 +55,8 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: aliastypeparams
 
     steps:
       - name: Check out code
@@ -76,11 +82,15 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v1.64.8
 
       - name: Run golangci-lint
+        env:
+          GOEXPERIMENT: aliastypeparams
         run: golangci-lint run --timeout=5m
 
   security:
     name: Security
     runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: aliastypeparams
 
     steps:
       - name: Check out code
@@ -92,14 +102,18 @@ jobs:
           go-version: '1.23'
 
       - name: Install gosec
-        run: go install github.com/securecodewarrior/gosec/v2/cmd/gosec@latest
+        run: go install github.com/securego/gosec/v2/cmd/gosec@v2.22.1
 
       - name: Run gosec
+        env:
+          GOEXPERIMENT: aliastypeparams
         run: gosec ./...
 
   build:
     name: Build
     runs-on: ${{ matrix.os }}
+    env:
+      GOEXPERIMENT: ${{ matrix.go-version == '1.23' && 'aliastypeparams' || '' }}
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
@@ -115,12 +129,16 @@ jobs:
           go-version: ${{ matrix.go-version }}
 
       - name: Build
+        env:
+          GOEXPERIMENT: ${{ matrix.go-version == '1.23' && 'aliastypeparams' || '' }}
         run: go build -v ./...
 
   benchmark:
     name: Benchmarks
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    env:
+      GOEXPERIMENT: aliastypeparams
 
     steps:
       - name: Check out code
@@ -132,6 +150,8 @@ jobs:
           go-version: '1.23'
 
       - name: Run benchmarks
+        env:
+          GOEXPERIMENT: aliastypeparams
         run: |
           go test -bench=. -benchmem ./... | tee benchmark.txt
 
@@ -150,6 +170,8 @@ jobs:
   dependencies:
     name: Dependencies
     runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: aliastypeparams
 
     steps:
       - name: Check out code
@@ -161,6 +183,8 @@ jobs:
           go-version: '1.23'
 
       - name: Check for dependency vulnerabilities
+        env:
+          GOEXPERIMENT: aliastypeparams
         run: |
           go list -json -deps ./... | grep -i '"path":".*"' | cut -d'"' -f4 | sort -u | while read dep; do \
             echo "Checking $dep"; \
@@ -168,8 +192,10 @@ jobs:
           done
 
       - name: Check for known vulnerabilities
+        env:
+          GOEXPERIMENT: aliastypeparams
         run: |
-          go install github.com/securecodewarrior/gosec/v2/cmd/gosec@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.22.1
           go list -json -deps ./... | grep -i '"path":".*"' | cut -d'"' -f4 | sort -u | while read dep; do \
             echo "Scanning $dep"; \
             done | head -20
