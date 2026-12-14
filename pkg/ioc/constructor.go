@@ -7,11 +7,11 @@ import (
 )
 
 type registration struct {
+	mu           sync.Mutex
 	constructor  reflect.Value
 	serviceType  reflect.Type
 	dependencies []reflect.Type
 	lifetime     Lifetime
-	mu           sync.Mutex
 	value        reflect.Value
 }
 

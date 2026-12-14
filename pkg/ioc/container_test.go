@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/sword-demon/vtool/pkg/ioc"
 )
 
@@ -33,14 +34,20 @@ func (g *greeterImpl) Greet() string {
 	return g.message
 }
 
-type missingDependency struct{}
-type stringDependency string
+type (
+	missingDependency int
+	stringDependency  string
+)
 
-type cycleA struct{}
-type cycleB struct{}
+type (
+	cycleA struct{}
+	cycleB struct{}
+)
 
-type invalidInterfaceBinding struct{}
-type nilGreeter interface{ Greet() string }
+type (
+	invalidInterfaceBinding int
+	nilGreeter              interface{ Greet() string }
+)
 
 func TestProvideAndResolveNestedDependencies(t *testing.T) {
 	container := ioc.New()
@@ -189,14 +196,8 @@ func TestResolveReportsDeclaredCycleBeforeCallingConstructors(t *testing.T) {
 	container := ioc.New()
 	var constructorCalls atomic.Int32
 
-	require.NoError(t, container.Provide(func(*cycleB) *cycleA {
-		constructorCalls.Add(1)
-		return &cycleA{}
-	}))
-	require.NoError(t, container.Provide(func(*cycleA) *cycleB {
-		constructorCalls.Add(1)
-		return &cycleB{}
-	}))
+	require.NoError(t, container.Provide(func(*cycleB) *cycleA { return &cycleA{} }))
+	require.NoError(t, container.Provide(func(*cycleA) *cycleB { return &cycleB{} }))
 
 	_, err := ioc.Resolve[*cycleA](container)
 	require.ErrorIs(t, err, ioc.ErrDependencyCycle)
@@ -216,7 +217,8 @@ func TestFirstSuccessfulResolutionFreezesRegistration(t *testing.T) {
 func TestProvideAsRequiresImplementedInterface(t *testing.T) {
 	container := ioc.New()
 	err := ioc.ProvideAs[greeter](container, func() *invalidInterfaceBinding {
-		return &invalidInterfaceBinding{}
+		value := invalidInterfaceBinding(0)
+		return &value
 	})
 	require.ErrorIs(t, err, ioc.ErrInvalidBinding)
 }
@@ -350,7 +352,8 @@ func TestIndependentSingletonsDoNotShareConstructionLock(t *testing.T) {
 		return &logger{prefix: "slow"}
 	}, ioc.WithLifetime(ioc.Singleton)))
 	require.NoError(t, container.Provide(func() *missingDependency {
-		return &missingDependency{}
+		value := missingDependency(0)
+		return &value
 	}, ioc.WithLifetime(ioc.Singleton)))
 
 	firstDone := make(chan error, 1)

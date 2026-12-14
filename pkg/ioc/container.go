@@ -20,14 +20,23 @@ const (
 
 // Container stores service constructors and resolved singleton values.
 type Container struct {
+	registry *registry
+}
+
+type registry struct {
 	mu       sync.Mutex
 	services map[reflect.Type]*registration
 	frozen   bool
 }
 
+const (
+	serviceVisiting uint8 = iota + 1
+	serviceVisited
+)
+
 // New creates an empty dependency container.
 func New() *Container {
-	return &Container{services: make(map[reflect.Type]*registration)}
+	return &Container{registry: &registry{services: make(map[reflect.Type]*registration)}}
 }
 
 // Provide registers a constructor for its returned service type.
@@ -91,33 +100,33 @@ func (container *Container) provide(constructor reflect.Value, serviceType refle
 		item.dependencies[index] = constructorType.In(index)
 	}
 
-	container.mu.Lock()
-	defer container.mu.Unlock()
-	if container.frozen {
+	container.registry.mu.Lock()
+	defer container.registry.mu.Unlock()
+	if container.registry.frozen {
 		return ErrContainerFrozen
 	}
-	if _, exists := container.services[serviceType]; exists {
+	if _, exists := container.registry.services[serviceType]; exists {
 		return fmt.Errorf("%w: %s", ErrDuplicateService, serviceType)
 	}
-	container.services[serviceType] = item
+	container.registry.services[serviceType] = item
 	return nil
 }
 
 func (container *Container) resolve(serviceType reflect.Type) (reflect.Value, error) {
-	container.mu.Lock()
-	item, exists := container.services[serviceType]
+	container.registry.mu.Lock()
+	item, exists := container.registry.services[serviceType]
 	if !exists {
-		container.mu.Unlock()
+		container.registry.mu.Unlock()
 		return reflect.Value{}, fmt.Errorf("%w: %s", ErrMissingService, serviceType)
 	}
-	if !container.frozen {
+	if !container.registry.frozen {
 		if err := container.validateGraph(); err != nil {
-			container.mu.Unlock()
+			container.registry.mu.Unlock()
 			return reflect.Value{}, err
 		}
-		container.frozen = true
+		container.registry.frozen = true
 	}
-	container.mu.Unlock()
+	container.registry.mu.Unlock()
 	return item.resolve(container)
 }
 
@@ -152,17 +161,29 @@ func (item *registration) construct(container *Container) (reflect.Value, error)
 
 	results := item.constructor.Call(arguments)
 	if len(results) == 2 && !results[1].IsNil() {
-		return reflect.Value{}, fmt.Errorf("construct %s: %w", item.serviceType, results[1].Interface().(error))
+		constructionError, ok := results[1].Interface().(error)
+		if !ok {
+			return reflect.Value{}, fmt.Errorf(
+				"%w: %s returned a non-error second result",
+				ErrInvalidConstructor,
+				item.serviceType,
+			)
+		}
+		return reflect.Value{}, fmt.Errorf("construct %s: %w", item.serviceType, constructionError)
 	}
 	if results[0].Kind() == reflect.Interface && results[0].IsNil() {
-		return reflect.Value{}, fmt.Errorf("construct %s: %w: constructor returned nil interface", item.serviceType, ErrInvalidBinding)
+		return reflect.Value{}, fmt.Errorf(
+			"construct %s: %w: constructor returned nil interface",
+			item.serviceType,
+			ErrInvalidBinding,
+		)
 	}
 	return results[0], nil
 }
 
 func (container *Container) validateGraph() error {
-	serviceTypes := make([]reflect.Type, 0, len(container.services))
-	for serviceType := range container.services {
+	serviceTypes := make([]reflect.Type, 0, len(container.registry.services))
+	for serviceType := range container.registry.services {
 		serviceTypes = append(serviceTypes, serviceType)
 	}
 	sort.Slice(serviceTypes, func(i, j int) bool {
@@ -173,10 +194,10 @@ func (container *Container) validateGraph() error {
 	stack := make([]reflect.Type, 0, len(serviceTypes))
 	var visit func(reflect.Type) error
 	visit = func(serviceType reflect.Type) error {
-		if states[serviceType] == 2 {
+		if states[serviceType] == serviceVisited {
 			return nil
 		}
-		if states[serviceType] == 1 {
+		if states[serviceType] == serviceVisiting {
 			cycleStart := 0
 			for index, entry := range stack {
 				if entry == serviceType {
@@ -188,10 +209,10 @@ func (container *Container) validateGraph() error {
 			return fmt.Errorf("%w: %s", ErrDependencyCycle, formatTypePath(cycle))
 		}
 
-		states[serviceType] = 1
+		states[serviceType] = serviceVisiting
 		stack = append(stack, serviceType)
-		for _, dependencyType := range container.services[serviceType].dependencies {
-			if _, exists := container.services[dependencyType]; !exists {
+		for _, dependencyType := range container.registry.services[serviceType].dependencies {
+			if _, exists := container.registry.services[dependencyType]; !exists {
 				return fmt.Errorf("%w: %s requires %s", ErrMissingDependency, serviceType, dependencyType)
 			}
 			if err := visit(dependencyType); err != nil {
@@ -199,7 +220,7 @@ func (container *Container) validateGraph() error {
 			}
 		}
 		stack = stack[:len(stack)-1]
-		states[serviceType] = 2
+		states[serviceType] = serviceVisited
 		return nil
 	}
 

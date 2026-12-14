@@ -6,7 +6,7 @@
 
 ### 方法一：使用安装脚本
 ```bash
-curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v1.64.8
+curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b $(go env GOPATH)/bin v2.16.0
 ```
 
 ### 方法二：使用 go install
@@ -196,7 +196,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.23"
+          go-version: "1.27.3"
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v6
         with:
@@ -207,7 +207,7 @@ jobs:
 ### GitLab CI 示例
 ```yaml
 lint:
-  image: golang:1.23
+  image: golang:1.27.3
   script:
     - go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
     - golangci-lint run --timeout=5m
